@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Lazyposter is single-user. The one allowed address lives in the
+// document /config/access (field: ownerEmail), written once by an admin
+// with the service account. Keeping it out of the code keeps it out of
+// this repository. Every other signed-in account is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() ==
+           get(/databases/$(database)/documents/config/access).data.ownerEmail.lower();
+    }
+
+    // Nobody reads or writes the access config from the browser.
+    match /config/{doc} {
+      allow read, write: if false;
+    }
+
+    // Used by the app right after sign-in to check access.
+    match /meta/ping {
+      allow get: if isOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if isOwner();
+    }
+  }
+}
